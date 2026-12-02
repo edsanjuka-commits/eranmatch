@@ -1,0 +1,64 @@
+name: Build Windows app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+defaults:
+  run:
+    working-directory: EranMatch-source
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Download AI model (bundled into the app)
+        run: |
+          mkdir models
+          python -c "import segment; segment._download()"
+
+      - name: Quick self test from source
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -c "import numpy as np, cv2; cv2.imwrite('sample.jpg', (np.random.rand(600,800,3)*255).astype('uint8'))"
+          python eranmatch.py --selftest sample.jpg
+
+      - name: Build exe
+        run: >
+          pyinstaller --noconfirm --clean --name EranMatch --onedir --windowed
+          --collect-all mediapipe --collect-all onnxruntime
+          --add-data "models;models" eranmatch.py
+
+      - name: Make Setup.exe (installer)
+        continue-on-error: true
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: EranMatch-Setup
+          path: EranMatch-source/installer_out/*.exe
+          if-no-files-found: warn
+
+      - name: Upload portable folder
+        uses: actions/upload-artifact@v4
+        with:
+          name: EranMatch-Portable
+          path: EranMatch-source/dist/EranMatch
