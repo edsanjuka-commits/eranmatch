@@ -5,14 +5,12 @@ on:
   push:
     branches: [main, master]
 
-defaults:
-  run:
-    working-directory: EranMatch-source
-
 jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 120
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -49,16 +47,24 @@ jobs:
           choco install innosetup -y --no-progress
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
 
+      - name: Publish release (resumable download)
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0-build${{ github.run_number }}
+          name: EranMatch Setup (build ${{ github.run_number }})
+          files: installer_out/EranMatch-Setup.exe
+
       - name: Upload installer
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: EranMatch-Setup
-          path: EranMatch-source/installer_out/*.exe
+          path: installer_out/*.exe
           if-no-files-found: warn
 
       - name: Upload portable folder
         uses: actions/upload-artifact@v4
         with:
           name: EranMatch-Portable
-          path: EranMatch-source/dist/EranMatch
+          path: dist/EranMatch
